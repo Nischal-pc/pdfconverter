@@ -19,7 +19,7 @@ export default function PDFPreview({ file }) {
       try {
         const pdfjs = await import('pdfjs-dist');
         if (typeof window !== 'undefined' && !pdfjs.GlobalWorkerOptions.workerSrc) {
-          pdfjs.GlobalWorkerOptions.workerSrc = `https://unpkg.com/pdfjs-dist@${pdfjs.version}/build/pdf.worker.min.mjs`;
+          pdfjs.GlobalWorkerOptions.workerSrc = '/pdfjs/pdf.worker.min.mjs';
         }
         const arrayBuf = await file.arrayBuffer();
         const doc = await pdfjs.getDocument({ data: arrayBuf }).promise;

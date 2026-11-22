@@ -5,20 +5,20 @@ import { APP_NAME } from '@/lib/brand';
 
 const sections = [
   {
-    title: 'Files you upload',
-    body: `When you use any PDF tool on ${APP_NAME ? APP_NAME : 'PdfFlow'}, your file is sent securely to our processing server. Files are held in temporary storage only for the duration of processing and your 1-hour download window, then permanently deleted by an automated cleanup job. We do not read, index, or analyze your document contents.`,
+    title: 'Your files stay on your device',
+    body: 'PdfFlow processes every PDF in your browser. Files are read from your device, converted in memory, and returned to you as downloads. They are not uploaded to any server, and we have no access to them.',
   },
   {
-    title: 'Your download history',
-    body: 'If you are not signed in, your conversion history (tool used, file names, download links) is stored only in your browser localStorage — it never leaves your device. We have no access to this data.',
+    title: 'Your history',
+    body: 'Your conversion history (tool used, file names, and the output files) is stored only in this browser, in IndexedDB. You can delete individual items or clear everything from the History page. Clearing your browser data also removes it.',
   },
   {
-    title: 'Accounts (optional)',
-    body: 'Creating an account is entirely optional. If you register, your email address and display name are stored securely. Passwords are always hashed before storage and never stored in plain text. You can use every PDF tool on PdfFlow without an account.',
+    title: 'Accounts',
+    body: 'Accounts are currently turned off, so no email address or password is collected or stored.',
   },
   {
-    title: 'No tracking or advertising',
-    body: 'We do not use advertising trackers, sell your data, or share any information with third parties. All PDF processing happens on our own servers using open-source libraries.',
+    title: 'Third parties',
+    body: 'Fonts, the OCR engine and the PDF viewer are served from this site. Your documents are not sent to any third party. Standard web hosting still records ordinary request data such as IP address and page views.',
   },
 ];
 

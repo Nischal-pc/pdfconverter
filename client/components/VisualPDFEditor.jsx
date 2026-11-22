@@ -19,8 +19,6 @@ import {
   X
 } from 'lucide-react';
 import toast from 'react-hot-toast';
-import { uploadAndProcess } from '@/lib/api';
-import { getApiBase } from '@/lib/apiBase';
 import { triggerFileDownload } from '@/lib/download';
 import { useAuth } from '@/context/AuthContext';
 
@@ -36,7 +34,9 @@ export default function VisualPDFEditor({ file, onCancel, onDone }) {
   // Annotations stored by page index (0-indexed): array of items
   const [annotations, setAnnotations] = useState([]);
   const annotationsRef = useRef([]);
-  annotationsRef.current = annotations;
+  useEffect(() => {
+    annotationsRef.current = annotations;
+  }, [annotations]);
 
   const [selectedId, setSelectedId] = useState(null);
   const [isProcessing, setIsProcessing] = useState(false);
@@ -64,7 +64,7 @@ export default function VisualPDFEditor({ file, onCancel, onDone }) {
       try {
         const pdfjs = await import('pdfjs-dist');
         if (typeof window !== 'undefined' && !pdfjs.GlobalWorkerOptions.workerSrc) {
-          pdfjs.GlobalWorkerOptions.workerSrc = `https://unpkg.com/pdfjs-dist@${pdfjs.version}/build/pdf.worker.min.mjs`;
+          pdfjs.GlobalWorkerOptions.workerSrc = '/pdfjs/pdf.worker.min.mjs';
         }
         const data = await file.arrayBuffer();
         const doc = await pdfjs.getDocument({ data }).promise;
@@ -508,11 +508,9 @@ export default function VisualPDFEditor({ file, onCancel, onDone }) {
         fontSizePt: (ann.fontSize || 16) / scale,
       }));
 
-      const formData = new FormData();
-      formData.append('file', file);
-      formData.append('annotations', JSON.stringify(exportAnnotations));
-
-      const data = await uploadAndProcess('/api/pdf/visual-edit', formData);
+      // Applied in the browser with the local engine; the PDF never leaves this device.
+      const { runLocalTool } = await import('@/lib/local/index.js');
+      const data = await runLocalTool('visual-edit', [file], { annotations: exportAnnotations });
 
       toast.dismiss(toastId);
       toast.success('PDF successfully signed & downloaded!');

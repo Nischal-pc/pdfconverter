@@ -1,5 +1,26 @@
 # PdfFlow — Free Online PDF Tools (Open Source)
 
+## Local-first: your files never leave your device
+
+Every tool runs in the browser (`client/lib/local/`), using pdf.js and qpdf (WebAssembly), pdf-lib, Tesseract.js (OCR), mammoth, SheetJS and docx. Files are read from disk into memory, processed there, and kept as in-browser downloads.
+
+- **History** is stored in this browser's IndexedDB (`client/lib/localDocumentStore.js`). Clear it from the History page.
+- **No uploads**: the processing code makes no network requests for documents. Fonts, the OCR engine and the PDF worker are bundled with the site.
+- **No accounts**: sign-in is disabled because data is not sent anywhere.
+- The old server-side backend has been removed from this project.
+
+### Running and testing
+
+```bash
+cd client
+npm install
+npm run build && npm start        # serve on port 3000 (or: next start -p 3100)
+node tests/local-engine.test.mjs  # engine checks in Node (51 checks)
+node tests/e2e/all-tools.mjs      # every tool in Chrome (needs BASE_URL / CHROME_PATH if different)
+```
+
+Large files are limited by the device's memory. On the test machine, merging a 800 MB PDF in Chrome completed in about 14 seconds.
+
 **PdfFlow** is a complete, premium, open-source PDF toolkit. This web application provides a full suite of PDF editing, conversion, compression, organization, and AI summarization features under a modern interface with dark/light theme support.
 
 ## 🚀 Key Features

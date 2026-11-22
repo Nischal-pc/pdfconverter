@@ -58,11 +58,11 @@ export default function Home() {
 
   // Technical Supported Formats Matrix
   const formatMatrix = [
-    { format: 'PDF (.pdf)', type: 'Document Standard', operations: 'Merge, Split, Compress, Sign, Watermark, Protect, Reorder', engine: 'pdf-lib & MuPDF' },
+    { format: 'PDF (.pdf)', type: 'Document Standard', operations: 'Merge, Split, Compress, Sign, Watermark, Protect, Reorder', engine: 'pdf.js, qpdf & pdf-lib' },
     { format: 'Word (.docx, .doc)', type: 'Office Document', operations: 'Convert to PDF, Extract Plain Text, Convert to HTML', engine: 'docx & mammoth' },
     { format: 'Excel (.xlsx, .xls)', type: 'Spreadsheet Grid', operations: 'Convert PDF tables to Excel, Convert Excel sheets to PDF', engine: 'xlsx' },
-    { format: 'Images (JPG, PNG, WebP)', type: 'Raster Graphics', operations: 'JPG to PDF, PNG to PDF, Multi-Image Assembly, WebP Conversion', engine: 'sharp' },
-    { format: 'Scanned Documents', type: 'OCR Image/PDF', operations: 'Extract text from scanned files into .txt across 8 languages', engine: 'tesseract.js' },
+    { format: 'Images (JPG, PNG, WebP)', type: 'Raster Graphics', operations: 'JPG to PDF, PNG to PDF, Multi-Image Assembly, WebP Conversion', engine: 'browser canvas' },
+    { format: 'Scanned Documents', type: 'OCR Image/PDF', operations: 'Extract text from scanned files and images into .txt (English built in)', engine: 'tesseract.js' },
     { format: 'Plain Text (.txt)', type: 'Raw Text File', operations: 'Compile text to formatted PDF or editable Word (.docx)', engine: 'docx & pdf-lib' },
   ];
 

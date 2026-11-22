@@ -18,7 +18,7 @@ export default function AboutPage() {
     {
       icon: <Cpu size={22} />,
       title: 'Optimized Binary Pipelines',
-      desc: 'Powered by industry-standard document parsing engines (pdf-lib, MuPDF, docx, and Tesseract OCR) to handle multi-hundred-page documents and heavy compression routines quickly.',
+      desc: 'Powered by industry-standard document parsing engines (pdf.js, qpdf, pdf-lib, docx, and Tesseract OCR) to handle multi-hundred-page documents and heavy compression routines quickly.',
       badge: 'Architecture'
     },
     {

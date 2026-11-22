@@ -40,7 +40,9 @@ export function triggerFileDownload(downloadUrl, filename = 'Document.pdf') {
   } else if (!downloadUrl.startsWith('http') && !downloadUrl.startsWith('blob:')) {
     const base = getApiBase();
     const fileKey = downloadUrl.replace(/^\/(uploads|api\/download)\//, '');
-    finalUrl = `${base}/uploads/${fileKey}`;
+    // The download route sets Content-Disposition, so the file keeps its name even
+    // when the API is on a different origin (where the <a download> attribute is ignored).
+    finalUrl = `${base}/api/download/${fileKey}?name=${encodeURIComponent(filename)}`;
   }
 
   const urlExtMatch = filename.match(/\.([a-zA-Z0-9]+)$/) || downloadUrl.match(/\.([a-zA-Z0-9]+)$/);
@@ -155,7 +157,7 @@ export async function downloadFilesAsZip(fileList, zipFilename = 'PdfFlow-Export
       zip.file(name, parts[1], { base64: true });
     } else {
       try {
-        const fullUrl = url.startsWith('http') ? url : `${getApiBase()}/uploads/${url.replace(/^\/(uploads|api\/download)\//, '')}`;
+        const fullUrl = url.startsWith('http') || url.startsWith('blob:') ? url : `${getApiBase()}/uploads/${url.replace(/^\/(uploads|api\/download)\//, '')}`;
         const resp = await fetch(fullUrl);
         const blob = await resp.blob();
         zip.file(name, blob);
@@ -193,7 +195,7 @@ export async function shareDocument(downloadUrl, filename = 'Document.pdf') {
       const blob = dataUrlToBlob(downloadUrl);
       if (blob) fileToShare = new File([blob], filename, { type: blob.type });
     } else {
-      const fullUrl = downloadUrl.startsWith('http') ? downloadUrl : `${getApiBase()}/uploads/${downloadUrl.replace(/^\/(uploads|api\/download)\//, '')}`;
+      const fullUrl = downloadUrl.startsWith('http') || downloadUrl.startsWith('blob:') ? downloadUrl : `${getApiBase()}/uploads/${downloadUrl.replace(/^\/(uploads|api\/download)\//, '')}`;
       const resp = await fetch(fullUrl);
       const blob = await resp.blob();
       fileToShare = new File([blob], filename, { type: blob.type });

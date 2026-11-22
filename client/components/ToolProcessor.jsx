@@ -1,9 +1,7 @@
 'use client';
 import { useState, useEffect, useCallback } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
-import { uploadAndProcess, saveHistoryItem } from '@/lib/api';
-import { getApiBase } from '@/lib/apiBase';
-import { useAuth } from '@/context/AuthContext';
+import { addHistoryEntry } from '@/lib/localDocumentStore';
 import { TOOL_OPTIONS, isOptionVisible } from '@/lib/tools';
 import { TOOL_HINTS } from '@/lib/toolHints';
 import { getPdfPageCount } from '@/lib/pdfMeta';
@@ -17,7 +15,6 @@ import { triggerFileDownload, viewFileInBrowser, downloadFilesAsZip, shareDocume
 import { Eye, Download, Archive, Share2, PenTool, SlidersHorizontal, CheckCircle2, FileCheck } from 'lucide-react';
 
 export default function ToolProcessor({ tool }) {
-  const { user } = useAuth();
   const [files, setFiles] = useState([]);
   const [orderedFiles, setOrderedFiles] = useState([]);
   const [options, setOptions] = useState({});
@@ -113,17 +110,7 @@ export default function ToolProcessor({ tool }) {
 
     setLoading(true);
     setProgress(0);
-    setProgressLabel('Uploading files...');
-
-    const formData = new FormData();
-    // Append files
-    if (tool.multi) {
-      files.forEach((file) => {
-        formData.append('files', file);
-      });
-    } else {
-      formData.append('file', files[0]);
-    }
+    setProgressLabel('Processing on your device...');
 
     const payload = { ...options };
     if (tool.id === 'sign-pdf' && !payload.pageScope) {
@@ -133,68 +120,21 @@ export default function ToolProcessor({ tool }) {
       payload.dateLabel = new Date().toLocaleDateString();
     }
 
-    Object.keys(payload).forEach((key) => {
-      if (payload[key] !== undefined && payload[key] !== '') {
-        formData.append(key, payload[key]);
-      }
-    });
-
-    if (tool.hasSignatureUpload && signatureFile) {
-      formData.append('signature', signatureFile);
-    }
-
     try {
-      const data = await uploadAndProcess(tool.endpoint, formData, (progressEvent) => {
-        const percent = Math.round((progressEvent.loaded * 100) / progressEvent.total);
-        setProgress(percent * 0.8); // 80% is upload
-        if (percent === 100) {
-          setProgressLabel('Processing files on server...');
-          setProgress(90);
-        }
+      // Loaded on demand in the browser only (the engine uses WebAssembly, which the server cannot render)
+      const { runLocalTool } = await import('@/lib/local/index.js');
+      const selected = tool.multi ? files : [files[0]];
+      const data = await runLocalTool(tool.id, selected, { ...payload, signature: signatureFile }, {
+        onProgress: (fraction) => setProgress(Math.round(fraction * 95)),
       });
 
       setProgress(100);
       setProgressLabel('Done!');
       setResult(data);
-      toast.success('Successfully processed file!');
-
-      // Save to local storage history if user is not logged in, or handled by middleware on server
-      // We will save to local history in either case to ensure history works offline/local
-      try {
-        const fileExtMatch = data.filename ? data.filename.match(/\.[a-zA-Z0-9]+$/) : null;
-        const outExt = fileExtMatch ? fileExtMatch[0] : '.pdf';
-        const firstInputName = files[0]?.name?.replace(/\.[^/.]+$/, '') || 'document';
-        const friendlyOutName = `${firstInputName}-${tool.id}${outExt}`;
-
-        const savedHistory = JSON.parse(localStorage.getItem('pdf_history') || '[]');
-        const historyItem = {
-          id: Date.now().toString(),
-          toolId: tool.id,
-          toolLabel: tool.label,
-          inputFiles: files.map((f) => f.name).join(', '),
-          outputFile: data.filename || friendlyOutName,
-          downloadUrl: data.downloadUrl,
-          createdAt: new Date().toISOString(),
-          status: 'success',
-        };
-        localStorage.setItem('pdf_history', JSON.stringify([historyItem, ...savedHistory].slice(0, 50)));
-
-        if (user) {
-          saveHistoryItem({
-            toolId: tool.id,
-            toolLabel: tool.label,
-            inputFiles: historyItem.inputFiles,
-            outputFile: historyItem.outputFile,
-            downloadUrl: historyItem.downloadUrl,
-          }).catch(() => {});
-        }
-      } catch (err) {
-        console.warn('Failed to save to local history:', err);
-      }
-
+      toast.success('Done. The file never left this device.');
+      await recordResult(data, files);
     } catch (err) {
-      const errMsg = err.response?.data?.error || err.message || 'An error occurred during processing.';
-      toast.error(errMsg);
+      toast.error(err.message || 'Something went wrong while processing this file.');
       console.error(err);
     } finally {
       setLoading(false);
@@ -213,37 +153,30 @@ export default function ToolProcessor({ tool }) {
     return `Custom selection on ${pageCount}-page document`;
   };
 
-  const handleVisualDone = (data) => {
-    setResult(data);
-    try {
-      const firstInputName = files[0]?.name?.replace(/\.[^/.]+$/, '') || 'document';
-      const friendlyOutName = `${firstInputName}-signed.pdf`;
-
-      const savedHistory = JSON.parse(localStorage.getItem('pdf_history') || '[]');
-      const historyItem = {
-        id: Date.now().toString(),
-        toolId: tool.id,
-        toolLabel: tool.label,
-        inputFiles: files.map((f) => f.name).join(', '),
-        outputFile: data.filename || friendlyOutName,
-        downloadUrl: data.downloadUrl,
-        createdAt: new Date().toISOString(),
-        status: 'success',
-      };
-      localStorage.setItem('pdf_history', JSON.stringify([historyItem, ...savedHistory].slice(0, 50)));
-
-      if (user) {
-        saveHistoryItem({
+  // Saves each finished output to this browser's history (IndexedDB), never to a server.
+  const recordResult = async (data, inputs) => {
+    const inputNames = inputs.map((f) => f.name).join(', ');
+    const outputs = data.files ? data.files : data.blob ? [data] : [];
+    for (const out of outputs) {
+      try {
+        await addHistoryEntry({
           toolId: tool.id,
           toolLabel: tool.label,
-          inputFiles: historyItem.inputFiles,
-          outputFile: historyItem.outputFile,
-          downloadUrl: historyItem.downloadUrl,
-        }).catch(() => {});
+          inputFiles: inputNames,
+          outputFile: out.filename,
+          mime: out.mime,
+          // Unlocked files are plaintext: they are never kept in history
+          blob: tool.id === 'unlock' ? null : out.blob,
+        });
+      } catch (err) {
+        console.warn('History was not saved on this device:', err);
       }
-    } catch (err) {
-      console.warn('Failed to save to local history:', err);
     }
+  };
+
+  const handleVisualDone = (data) => {
+    setResult(data);
+    recordResult(data, files);
   };
 
   const isVisualTool = tool.id === 'sign-pdf' || tool.id === 'add-text';
@@ -442,7 +375,8 @@ export default function ToolProcessor({ tool }) {
                       Copy HTML
                     </button>
                   </div>
-                  <div style={{ maxHeight: 180, overflowY: 'auto', lineHeight: 1.5, padding: 12, background: '#ffffff', color: '#1e293b', borderRadius: 8 }} dangerouslySetInnerHTML={{ __html: result.htmlPreview }} />
+                  {/* Sandboxed: the HTML comes from the user's document, so it runs with no scripts and no access to the app */}
+                  <iframe title="HTML preview" sandbox="" srcDoc={result.htmlPreview} style={{ width: '100%', height: 180, border: 'none', background: '#ffffff', borderRadius: 8 }} />
                 </div>
               )}
 
@@ -558,6 +492,8 @@ export default function ToolProcessor({ tool }) {
                       <Download size={16} />
                       <span>Download File</span>
                     </button>
+                    {/* HTML is download-only: opening it in a tab would run it in the app's own origin */}
+                    {result.mime !== 'text/html' && (
                     <button
                       type="button"
                       onClick={() => viewFileInBrowser(result.downloadUrl)}
@@ -566,6 +502,7 @@ export default function ToolProcessor({ tool }) {
                       <Eye size={16} />
                       <span>View in Browser</span>
                     </button>
+                    )}
                     <button
                       type="button"
                       onClick={async () => {

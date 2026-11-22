@@ -6,7 +6,6 @@ import Link from 'next/link';
 import { motion } from 'framer-motion';
 import toast from 'react-hot-toast';
 import { UserPlus, ArrowRight } from 'lucide-react';
-import AuthDbBanner from '@/components/AuthDbBanner';
 
 export default function SignupPage() {
   const [name, setName] = useState('');
@@ -72,7 +71,6 @@ export default function SignupPage() {
           </p>
         </div>
 
-        <AuthDbBanner />
 
         <form onSubmit={handleSubmit} style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
           <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>

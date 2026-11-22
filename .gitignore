@@ -20,3 +20,11 @@ uploads/
 *.log
 .DS_Store
 .vercel
+
+# Local copies and secrets (never commit)
+pdfconverter-main/
+**/.env
+**/.env.local
+uploads/
+client/.next/
+client/tests/e2e/fixtures/

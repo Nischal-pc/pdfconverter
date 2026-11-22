@@ -1,49 +1,29 @@
 'use client';
-import { createContext, useContext, useState, useEffect } from 'react';
-import api from '@/lib/api';
+import { createContext, useContext } from 'react';
 
+/**
+ * PdfFlow runs entirely in the browser. There are no accounts and no server: files,
+ * results and history stay on this device. The context is kept so existing pages
+ * still render, and sign-in / sign-up explain why they are unavailable.
+ */
 const AuthContext = createContext(null);
 
+const DISABLED =
+  'Accounts are turned off. PdfFlow keeps your files and history in this browser only, so nothing needs a sign-in.';
+
 export function AuthProvider({ children }) {
-  const [user, setUser] = useState(null);
-  const [loading, setLoading] = useState(true);
-
-  useEffect(() => {
-    const token = localStorage.getItem('pdf_token');
-    if (token) {
-      api.get('/api/auth/me')
-        .then((res) => setUser(res.data.user))
-        .catch(() => localStorage.removeItem('pdf_token'))
-        .finally(() => setLoading(false));
-    } else {
-      Promise.resolve().then(() => setLoading(false));
-    }
-  }, []);
-
-  const login = async (email, password) => {
-    const res = await api.post('/api/auth/login', { email, password });
-    localStorage.setItem('pdf_token', res.data.token);
-    setUser(res.data.user);
-    return res.data;
+  const value = {
+    user: null,
+    loading: false,
+    login: async () => {
+      throw new Error(DISABLED);
+    },
+    register: async () => {
+      throw new Error(DISABLED);
+    },
+    logout: () => {},
   };
-
-  const register = async (name, email, password) => {
-    const res = await api.post('/api/auth/register', { name, email, password });
-    localStorage.setItem('pdf_token', res.data.token);
-    setUser(res.data.user);
-    return res.data;
-  };
-
-  const logout = () => {
-    localStorage.removeItem('pdf_token');
-    setUser(null);
-  };
-
-  return (
-    <AuthContext.Provider value={{ user, loading, login, register, logout }}>
-      {children}
-    </AuthContext.Provider>
-  );
+  return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;
 }
 
 export const useAuth = () => useContext(AuthContext);

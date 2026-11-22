@@ -51,7 +51,7 @@ export default function Footer() {
             </div>
             <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
               <Cpu size={14} color="#38bdf8" />
-              <span>MuPDF &amp; WebAssembly engine</span>
+              <span>pdf.js &amp; qpdf (WebAssembly)</span>
             </div>
           </div>
         </div>

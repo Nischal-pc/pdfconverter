@@ -1,101 +1,67 @@
 'use client';
 import { useState, useEffect, useCallback } from 'react';
-import { useAuth } from '@/context/AuthContext';
 import Link from 'next/link';
 import { motion, AnimatePresence } from 'framer-motion';
 import toast from 'react-hot-toast';
 import { FolderOpen, FileText, Download, Trash2, ArrowRight } from 'lucide-react';
 import { getToolById } from '@/lib/tools';
-import api from '@/lib/api';
 import { triggerFileDownload } from '@/lib/download';
-
-function loadLocalHistory() {
-  try {
-    const saved = localStorage.getItem('pdf_history');
-    return saved ? JSON.parse(saved) : [];
-  } catch {
-    return [];
-  }
-}
-
-const isDownloadExpired = (createdAt) => {
-  try {
-    const age = Date.now() - new Date(createdAt).getTime();
-    return age > 60 * 60 * 1000; // 1 hour
-  } catch {
-    return false;
-  }
-};
+import {
+  listHistory,
+  getHistoryDownloadUrl,
+  deleteHistoryEntry,
+  clearHistory,
+} from '@/lib/localDocumentStore';
 
 export default function HistoryPage() {
-  const { user } = useAuth();
   const [history, setHistory] = useState([]);
   const [loading, setLoading] = useState(true);
 
   const refresh = useCallback(async () => {
     setLoading(true);
-    const local = loadLocalHistory();
-
-    if (user) {
-      try {
-        const res = await api.get('/api/history');
-        const server = res.data.history || [];
-        const merged = [...server];
-        const serverKeys = new Set(server.map((s) => `${s.toolId}-${s.createdAt}`));
-        local.forEach((item) => {
-          if (!serverKeys.has(`${item.toolId}-${item.createdAt}`)) {
-            merged.push(item);
-          }
-        });
-        merged.sort((a, b) => new Date(b.createdAt) - new Date(a.createdAt));
-        setHistory(merged.slice(0, 50));
-      } catch {
-        setHistory(local);
-      }
-    } else {
-      setHistory(local);
+    try {
+      setHistory(await listHistory());
+    } catch (err) {
+      console.warn('Could not read history:', err);
+      toast.error('Could not read history from this browser.');
     }
     setLoading(false);
-  }, [user]);
+  }, []);
 
   useEffect(() => {
     Promise.resolve().then(() => refresh());
   }, [refresh]);
 
-  const handleDelete = async (id) => {
-    const isServerId = /^[a-f0-9]{24}$/i.test(String(id));
-    if (user && isServerId) {
-      try {
-        await api.delete(`/api/history/${id}`);
-      } catch (err) {
-        toast.error(err.response?.data?.error || 'Failed to delete.');
-        return;
-      }
+  const handleDownload = async (item) => {
+    const url = await getHistoryDownloadUrl(item.id);
+    if (!url) {
+      toast.error('This file is no longer stored. Run the tool again.');
+      return;
     }
-    const updated = history.filter((item) => item.id !== id);
-    localStorage.setItem(
-      'pdf_history',
-      JSON.stringify(updated.filter((i) => !/^[a-f0-9]{24}$/i.test(String(i.id))))
-    );
-    setHistory(updated);
-    toast.success('History item removed.');
+    triggerFileDownload(url, item.outputFile);
+  };
+
+  const handleDelete = async (id) => {
+    try {
+      await deleteHistoryEntry(id);
+      setHistory((prev) => prev.filter((item) => item.id !== id));
+      toast.success('History item removed.');
+    } catch {
+      toast.error('Could not remove this item.');
+    }
   };
 
   const handleClearAll = async () => {
-    if (!window.confirm('Are you sure you want to clear all history? This action cannot be undone.')) {
+    if (!window.confirm('Clear all history from this browser? This cannot be undone.')) {
       return;
     }
-    if (user) {
-      try {
-        await api.delete('/api/history');
-      } catch (err) {
-        toast.error(err.response?.data?.error || 'Could not clear cloud history.');
-      }
+    try {
+      await clearHistory();
+      setHistory([]);
+      toast.success('All history cleared.');
+    } catch {
+      toast.error('Could not clear history.');
     }
-    localStorage.removeItem('pdf_history');
-    setHistory([]);
-    await refresh();
-    toast.success('All history cleared.');
   };
 
   const formatTime = (isoString) => {
@@ -121,7 +87,7 @@ export default function HistoryPage() {
               Document History
             </h1>
             <p className="nexacore-section-desc" style={{ fontSize: 13.5, maxWidth: 540 }}>
-              {user ? `Signed in as ${user.name}. Cloud and browser history synchronized. ` : 'History stored in local browser memory. '}
+              Stored only in this browser. Nothing is uploaded.
               Processed files remain downloadable for 1 hour.
             </p>
           </div>
@@ -184,7 +150,7 @@ export default function HistoryPage() {
               <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
                 {history.map((item, index) => {
                   const tool = getToolById(item.toolId);
-                  const expired = item.downloadUrl && isDownloadExpired(item.createdAt);
+                  const expired = !item.hasFile;
                   return (
                     <motion.div
                       key={item.id}
@@ -245,10 +211,10 @@ export default function HistoryPage() {
                       </div>
 
                       <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
-                        {item.downloadUrl && !expired && (
+                        {item.hasFile && (
                           <button
                             type="button"
-                            onClick={() => triggerFileDownload(item.downloadUrl, item.outputFile)}
+                            onClick={() => handleDownload(item)}
                             className="btn-primary"
                             style={{ padding: '6px 12px', fontSize: 12.5 }}
                           >
