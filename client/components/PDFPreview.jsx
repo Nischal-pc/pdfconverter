@@ -73,7 +73,7 @@ export default function PDFPreview({ file }) {
         background: 'var(--bg-card)',
         border: '1px solid var(--border)',
         borderRadius: 16,
-        padding: 16,
+        padding: 'clamp(10px, 3vw, 16px)',
         marginTop: 16,
       }}
     >
@@ -82,6 +82,8 @@ export default function PDFPreview({ file }) {
           display: 'flex',
           alignItems: 'center',
           justifyContent: 'space-between',
+          flexWrap: 'wrap',
+          gap: 8,
           marginBottom: 12,
         }}
       >
@@ -95,10 +97,11 @@ export default function PDFPreview({ file }) {
             display: 'flex',
             alignItems: 'center',
             gap: 6,
+            minWidth: 0,
           }}
         >
-          <FileText size={16} color="var(--accent)" />
-          <span>Document Preview ({file.name})</span>
+          <FileText size={16} color="var(--accent)" style={{ flexShrink: 0 }} />
+          <span style={{ minWidth: 0, overflowWrap: 'anywhere' }}>Document Preview ({file.name})</span>
         </div>
 
         {numPages > 1 && (
@@ -164,7 +167,7 @@ export default function PDFPreview({ file }) {
             style={{
               maxWidth: '100%',
               height: 'auto',
-              maxHeight: 500,
+              maxHeight: 'min(500px, 70vh)',
               borderRadius: 8,
               boxShadow: '0 8px 24px rgba(0,0,0,0.3)',
             }}

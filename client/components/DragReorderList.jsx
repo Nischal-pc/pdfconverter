@@ -31,7 +31,7 @@ function SortableItem({ id, label }) {
         {...listeners}
       >
         <div style={{ color: 'var(--text-muted)', fontSize: 16 }}>⠿</div>
-        <div style={{ fontSize: 14, color: 'var(--text-primary)', fontWeight: 500 }}>{label}</div>
+        <div style={{ fontSize: 14, color: 'var(--text-primary)', fontWeight: 500, minWidth: 0, overflowWrap: 'anywhere' }}>{label}</div>
       </motion.div>
     </div>
   );

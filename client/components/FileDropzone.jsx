@@ -3,6 +3,8 @@ import { useCallback, useEffect, useState } from 'react';
 import { useDropzone } from 'react-dropzone';
 import { motion, AnimatePresence } from 'framer-motion';
 import { UploadCloud, FileText, Image as ImageIcon, Paperclip, X } from 'lucide-react';
+import toast from 'react-hot-toast';
+import { isAllowedFile } from '@/lib/fileAccept';
 
 // MIME type map for healing files that iOS/Android sends as octet-stream or empty
 const EXT_MIME_MAP = {
@@ -62,6 +64,16 @@ export default function FileDropzone({ accept, multiple = false, onFiles, files 
     setIsMobile(isMobileBrowser());
   }, []);
 
+  const addFiles = useCallback((incoming) => {
+    const allowed = incoming.filter((file) => isAllowedFile(file, accept));
+    const refused = incoming.filter((file) => !allowed.includes(file));
+    if (refused.length > 0) {
+      const types = Object.values(accept).flat().join(', ');
+      toast.error(`Not supported here: ${refused.map((f) => f.name).join(', ')}. Choose ${types}.`);
+    }
+    if (allowed.length > 0) onFiles(multiple ? allowed : [allowed[0]]);
+  }, [accept, multiple, onFiles]);
+
   const onDrop = useCallback((accepted, fileRejections) => {
     let rawFiles = accepted ? [...accepted] : [];
 
@@ -77,10 +89,8 @@ export default function FileDropzone({ accept, multiple = false, onFiles, files 
     // Heal MIME types — iOS sends PDFs as 'application/octet-stream'
     const finalFiles = rawFiles.map(healFileMime);
 
-    if (finalFiles.length > 0) {
-      onFiles(finalFiles);
-    }
-  }, [onFiles]);
+    addFiles(finalFiles);
+  }, [addFiles]);
 
   // Global Clipboard paste support (Ctrl+V / Cmd+V)
   useEffect(() => {
@@ -107,17 +117,13 @@ export default function FileDropzone({ accept, multiple = false, onFiles, files 
 
       if (pastedFiles.length > 0) {
         e.preventDefault();
-        if (multiple) {
-          onFiles(pastedFiles);
-        } else {
-          onFiles([pastedFiles[0]]);
-        }
+        addFiles(pastedFiles);
       }
     };
 
     window.addEventListener('paste', handlePaste);
     return () => window.removeEventListener('paste', handlePaste);
-  }, [onFiles, multiple]);
+  }, [addFiles]);
 
   const { getRootProps, getInputProps, isDragActive } = useDropzone({
     onDrop,

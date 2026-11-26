@@ -203,7 +203,7 @@ export default function ToolProcessor({ tool }) {
           {files.length > 0 && !result && (
             <div>
               <div className="files-toolbar">
-                <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
+                <div style={{ display: 'flex', alignItems: 'center', gap: 12, flexWrap: 'wrap', minWidth: 0 }}>
                   <span>Selected File{files.length > 1 ? 's' : ''} ({files.length})</span>
                   {isVisualTool && files.length === 1 && files[0].type === 'application/pdf' && (
                     <div className="sig-tabs" style={{ padding: 2 }}>
@@ -315,27 +315,6 @@ export default function ToolProcessor({ tool }) {
                     <div className="stat-label">Reduced</div>
                     <div className="stat-value" style={{ color: '#10b981' }}>{result.reduction}</div>
                   </div>
-                </div>
-              )}
-
-              {/* Extras if PDF to Text */}
-              {result.text && (
-                <div className="result-block">
-                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 8 }}>
-                    <div style={{ color: 'var(--text-muted)', fontSize: 11, fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.05em' }}>Text Preview:</div>
-                    <button
-                      type="button"
-                      onClick={() => {
-                        navigator.clipboard?.writeText(result.text).then(() => toast.success('Copied to clipboard!')).catch(() => toast.error('Copy failed'));
-                      }}
-                      style={{ background: 'rgba(99,102,241,0.12)', border: '1px solid rgba(99,102,241,0.25)', borderRadius: 6, color: 'var(--accent)', fontSize: 11, fontWeight: 600, padding: '3px 10px', cursor: 'pointer' }}
-                    >
-                      Copy
-                    </button>
-                  </div>
-                  <pre style={{ maxHeight: 180, overflowY: 'auto', whiteSpace: 'pre-wrap', wordBreak: 'break-word' }}>
-                    {result.text}
-                  </pre>
                 </div>
               )}
 

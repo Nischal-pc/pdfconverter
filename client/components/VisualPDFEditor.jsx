@@ -22,11 +22,17 @@ import toast from 'react-hot-toast';
 import { triggerFileDownload } from '@/lib/download';
 import { useAuth } from '@/context/AuthContext';
 
+// Annotation font sizes are px at this scale, so exported points stay the same on every screen size
+const BASE_SCALE = 1.1;
+
 export default function VisualPDFEditor({ file, onCancel, onDone }) {
   const { user } = useAuth();
   const [numPages, setNumPages] = useState(1);
   const [currentPage, setCurrentPage] = useState(1);
-  const [scale, setScale] = useState(1.1);
+  const [zoom, setZoom] = useState(1);
+  const [fitScale, setFitScale] = useState(BASE_SCALE);
+  const scale = fitScale * zoom;
+  const textRatio = scale / BASE_SCALE;
   const [pdfDoc, setPdfDoc] = useState(null);
   const [pageRendering, setPageRendering] = useState(false);
   const [activeTool, setActiveTool] = useState('select'); // 'select' | 'text' | 'sign' | 'date' | 'check'
@@ -51,6 +57,7 @@ export default function VisualPDFEditor({ file, onCancel, onDone }) {
   const [sigStrokeWidth, setSigStrokeWidth] = useState(2.5);
 
   const canvasRef = useRef(null);
+  const renderTaskRef = useRef(null);
   const drawPadRef = useRef(null);
   const containerRef = useRef(null);
   const isDrawingSig = useRef(false);
@@ -82,6 +89,25 @@ export default function VisualPDFEditor({ file, onCancel, onDone }) {
     return () => { active = false; };
   }, [file]);
 
+  // Shrink the page to the stage width (phones, rotation, window resize)
+  useEffect(() => {
+    const stage = containerRef.current;
+    if (!pdfDoc || !stage) return;
+    let observer;
+    let active = true;
+    pdfDoc.getPage(currentPage).then((page) => {
+      if (!active) return;
+      const { width } = page.getViewport({ scale: 1 });
+      observer = new ResizeObserver(() => {
+        const style = getComputedStyle(stage);
+        const available = stage.clientWidth - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight);
+        if (available > 0) setFitScale(Math.min(BASE_SCALE, available / width));
+      });
+      observer.observe(stage);
+    });
+    return () => { active = false; observer?.disconnect(); };
+  }, [pdfDoc, currentPage]);
+
   // Render current page onto canvas
   const renderPage = useCallback(async () => {
     if (!pdfDoc || !canvasRef.current) return;
@@ -92,10 +118,12 @@ export default function VisualPDFEditor({ file, onCancel, onDone }) {
       const canvas = canvasRef.current;
       const ctx = canvas.getContext('2d');
 
+      renderTaskRef.current?.cancel();
       canvas.width = viewport.width;
       canvas.height = viewport.height;
 
-      await page.render({ canvasContext: ctx, viewport }).promise;
+      renderTaskRef.current = page.render({ canvasContext: ctx, viewport });
+      await renderTaskRef.current.promise;
     } catch (err) {
       console.warn('Page render error:', err);
     } finally {
@@ -363,7 +391,10 @@ export default function VisualPDFEditor({ file, onCancel, onDone }) {
     const rect = canvas.getBoundingClientRect();
     const clientX = e.touches ? e.touches[0].clientX : e.clientX;
     const clientY = e.touches ? e.touches[0].clientY : e.clientY;
-    lastPos.current = { x: clientX - rect.left, y: clientY - rect.top };
+    lastPos.current = {
+      x: (clientX - rect.left) * (canvas.width / rect.width),
+      y: (clientY - rect.top) * (canvas.height / rect.height),
+    };
     isDrawingSig.current = true;
   };
 
@@ -374,7 +405,10 @@ export default function VisualPDFEditor({ file, onCancel, onDone }) {
     const rect = canvas.getBoundingClientRect();
     const clientX = e.touches ? e.touches[0].clientX : e.clientX;
     const clientY = e.touches ? e.touches[0].clientY : e.clientY;
-    const newPos = { x: clientX - rect.left, y: clientY - rect.top };
+    const newPos = {
+      x: (clientX - rect.left) * (canvas.width / rect.width),
+      y: (clientY - rect.top) * (canvas.height / rect.height),
+    };
 
     ctx.strokeStyle = sigColor;
     ctx.lineWidth = sigStrokeWidth;
@@ -401,12 +435,14 @@ export default function VisualPDFEditor({ file, onCancel, onDone }) {
   };
 
   // Place Signature onto current PDF page
-  const applySignature = () => {
+  const applySignature = async () => {
     let sigDataUrl = '';
 
     if (sigTab === 'draw') {
-      if (!drawPadRef.current) return;
-      sigDataUrl = drawPadRef.current.toDataURL('image/png');
+      const pad = drawPadRef.current;
+      if (!pad) return;
+      const { data: pixels } = pad.getContext('2d').getImageData(0, 0, pad.width, pad.height);
+      if (pixels.some((value, i) => i % 4 === 3 && value > 0)) sigDataUrl = pad.toDataURL('image/png');
     } else if (sigTab === 'type') {
       const typeCanvas = document.createElement('canvas');
       typeCanvas.width = 400;
@@ -419,6 +455,8 @@ export default function VisualPDFEditor({ file, onCancel, onDone }) {
       if (selectedFont === 'cursive-3') fontSpec = '36px "Caveat", cursive';
       if (selectedFont === 'cursive-4') fontSpec = 'bold italic 32px "Georgia", serif';
 
+      // canvas does not wait for web fonts by itself; on failure the fallback font is drawn
+      await document.fonts.load(fontSpec, typedName || 'Signature').catch(() => {});
       tCtx.font = fontSpec;
       tCtx.textBaseline = 'middle';
       tCtx.fillText(typedName || 'Signature', 20, 60);
@@ -504,8 +542,8 @@ export default function VisualPDFEditor({ file, onCancel, onDone }) {
     try {
       const exportAnnotations = annotations.map((ann) => ({
         ...ann,
-        scale,
-        fontSizePt: (ann.fontSize || 16) / scale,
+        scale: BASE_SCALE,
+        fontSizePt: (ann.fontSize || 16) / BASE_SCALE,
       }));
 
       // Applied in the browser with the local engine; the PDF never leaves this device.
@@ -633,7 +671,7 @@ export default function VisualPDFEditor({ file, onCancel, onDone }) {
           <button
             type="button"
             className="editor-icon-btn"
-            onClick={() => setScale((s) => Math.max(0.7, s - 0.15))}
+            onClick={() => setZoom((z) => Math.max(0.7, z - 0.15))}
             title="Zoom Out"
           >
             <ZoomOut size={16} />
@@ -644,7 +682,7 @@ export default function VisualPDFEditor({ file, onCancel, onDone }) {
           <button
             type="button"
             className="editor-icon-btn"
-            onClick={() => setScale((s) => Math.min(2.0, s + 0.15))}
+            onClick={() => setZoom((z) => Math.min(2.5, z + 0.15))}
             title="Zoom In"
           >
             <ZoomIn size={16} />
@@ -687,7 +725,7 @@ export default function VisualPDFEditor({ file, onCancel, onDone }) {
         <div
           className="canvas-container"
           onClick={handleCanvasClick}
-          style={{ position: 'relative', display: 'inline-block', margin: '0 auto' }}
+          style={{ position: 'relative', display: 'inline-block', margin: '0 auto', flexShrink: 0 }}
         >
           <canvas ref={canvasRef} className="pdf-page-canvas" />
 
@@ -736,7 +774,7 @@ export default function VisualPDFEditor({ file, onCancel, onDone }) {
 
                 {/* Text Item */}
                 {ann.type === 'text' && (
-                  <div className="annotation-text-box">
+                  <div className="annotation-text-box" style={{ padding: `${2 * textRatio}px ${4 * textRatio}px` }}>
                     <input
                       type="text"
                       value={ann.text}
@@ -749,7 +787,7 @@ export default function VisualPDFEditor({ file, onCancel, onDone }) {
                       placeholder="Type text here..."
                       style={{
                         width: '100%',
-                        fontSize: `${ann.fontSize || 16}px`,
+                        fontSize: `${(ann.fontSize || 16) * textRatio}px`,
                         color: ann.color || '#0f172a',
                         fontFamily: ann.font === 'times' ? 'serif' : ann.font === 'courier' ? 'monospace' : 'sans-serif',
                         fontWeight: ann.bold ? 'bold' : 'normal',
@@ -758,7 +796,7 @@ export default function VisualPDFEditor({ file, onCancel, onDone }) {
                         border: 'none',
                         outline: 'none',
                         cursor: 'text',
-                        padding: '2px 4px',
+                        padding: `${2 * textRatio}px ${4 * textRatio}px`,
                       }}
                     />
                   </div>
